@@ -1,0 +1,70 @@
+name: Fork bundle
+
+# Fork-only workflow: tests, builds the .mpp, publishes a GitHub release,
+# and updates patches-bundle.json so Morphe Manager can use this branch as a remote source.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - autoplay-bundle
+    paths-ignore:
+      - patches-bundle.json
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  bundle:
+    name: Build and publish bundle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Cache Gradle
+        uses: burrunan/gradle-cache-action@v3
+
+      - name: Test
+        timeout-minutes: 30
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew :patches:test :extensions:youtube:testDebugUnitTest --no-daemon
+
+      - name: Build Android bundle
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew :patches:buildAndroid -PpatchesName="Morphe Patches + Shorts Autoplay toggle" --no-daemon
+
+      - name: Publish release and bundle metadata
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(grep '^version' gradle.properties | cut -d= -f2 | tr -d ' ')
+          TAG="v$VERSION"
+          MPP=$(ls patches/build/libs/patches-*.mpp | head -1)
+          NAME=$(basename "$MPP")
+          NOTES="Official Morphe Patches plus an Autoplay Shorts on/off item in the Shorts player menu."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$MPP" --clobber
+          else
+            gh release create "$TAG" "$MPP" --title "$TAG" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi
+          jq -n \
+            --arg created "$(date -u +%Y-%m-%dT%H:%M:%S)" \
+            --arg desc "$NOTES" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$NAME" \
+            --arg version "$VERSION" \
+            '{created_at: $created, description: $desc, download_url: $url, version: $version}' \
+            > patches-bundle.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add patches-bundle.json
+          git commit -m "chore: Publish bundle $TAG" || exit 0
+          git push
