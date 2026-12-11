@@ -3642,7 +3642,12 @@ public final class LyricsPanelView extends FrameLayout
                         translatedAiModel = model;
                     }
                     if (translatedLines == null) {
-                        // Nothing to translate is not a failure.
+                        // Nothing to translate is not a failure, so the mode stays on for the next track.
+                        if (skipped && !isDualClaimed()) {
+                            showLyrics(activeLyrics);
+                            updateTranslateLabel();
+                            return;
+                        }
                         if (!skipped) {
                             toastTranslateFailed(failureReason);
                         }
@@ -3775,10 +3780,7 @@ public final class LyricsPanelView extends FrameLayout
      * already been cleared, costing the row the surviving side was holding.
      */
     private void fallBackFromDualMode(boolean romanizeFailed) {
-        // A track switch resets the mode but not the four setting flags.
-        final boolean dualClaimed = onlyModeState.mode() == OnlyModeState.Mode.BOTH
-                || Settings.LYRICS_TRANSLATE_ONLY.get() && Settings.LYRICS_ROMANIZE_ONLY.get();
-        if (!dualClaimed) {
+        if (!isDualClaimed()) {
             // Only this one was ever claimed, so it clears the way it always did.
             if (romanizeFailed) {
                 clearRomanizeOnlyState();
@@ -3795,6 +3797,12 @@ public final class LyricsPanelView extends FrameLayout
         if (onlyModeState.isRomanizeInProgress()) {
             setButtonLabel(romanizeView, str("morphe_music_lyrics_romanizing"), true);
         }
+    }
+
+    private boolean isDualClaimed() {
+        // A track switch resets the mode but not the four setting flags.
+        return onlyModeState.mode() == OnlyModeState.Mode.BOTH
+                || Settings.LYRICS_TRANSLATE_ONLY.get() && Settings.LYRICS_ROMANIZE_ONLY.get();
     }
 
     /**
@@ -4665,7 +4673,12 @@ public final class LyricsPanelView extends FrameLayout
                     romanizedLocalDictionary = romaOk ? localDictionary : null;
                     perWordRomaji = perWord;
                     if (!romaOk && !perWord) {
-                        // Nothing to romanize is not a failure.
+                        // Nothing to romanize is not a failure, so the mode stays on for the next track.
+                        if (skipped && !isDualClaimed()) {
+                            showLyrics(activeLyrics);
+                            updateRomanizeLabel();
+                            return;
+                        }
                         if (!skipped) {
                             toastError(str("morphe_music_lyrics_romanize_failed"));
                         }
