@@ -198,6 +198,25 @@ public final class DeArrowPatch {
     }
 
     /**
+     * Available if the DeArrow icon is shown, as tapping it shows the DeArrow title and thumbnail.
+     */
+    public static final class DeArrowShowOriginalFirstAvailability implements Setting.Availability {
+        private final Setting.Availability iconAvailability = new DeArrowTitleIconAvailability();
+
+        @Override
+        public boolean isAvailable() {
+            return iconAvailability.isAvailable() && Settings.DEARROW_ICON.get() != DeArrowIconOption.NONE;
+        }
+
+        @Override
+        public List<Setting<?>> getParentSettings() {
+            List<Setting<?>> settings = new ArrayList<>(iconAvailability.getParentSettings());
+            settings.add(Settings.DEARROW_ICON);
+            return settings;
+        }
+    }
+
+    /**
      * Available if titles that are not DeArrow titles are replaced: in the navigations
      * with DeArrow titles, or everywhere if the original titles are restored.
      */
@@ -857,6 +876,8 @@ public final class DeArrowPatch {
      * @return If the URL is of a thumbnail replaced for the current navigation,
      *         of a video whose DeArrow icon was tapped to show the original thumbnail.
      *         A thumbnail that is not replaced keeps its image model, so it's not loaded again.
+     *         If the original thumbnail is shown first, it's not known yet if DeArrow has a thumbnail,
+     *         so the original thumbnail is never cached for the URL of the replaced thumbnail.
      */
     private static boolean isSelectedOriginalThumbnail(String url) {
         if (url.endsWith(ORIGINAL_THUMBNAIL_MARKER)) {
@@ -864,7 +885,9 @@ public final class DeArrowPatch {
         }
         DecodedThumbnailURL decodedURL = DecodedThumbnailURL.decodeImageURL(url);
         return decodedURL != null && DeArrowTitleIcon.isOriginalBrandingSelected(decodedURL.videoId)
-                && replacesThumbnailForCurrentNavigation(decodedURL.videoId);
+                && (DeArrowTitleIcon.SHOW_ORIGINAL_FIRST
+                ? thumbnailOptionForCurrentNavigation() != ThumbnailOption.ORIGINAL
+                : replacesThumbnailForCurrentNavigation(decodedURL.videoId));
     }
 
     /**

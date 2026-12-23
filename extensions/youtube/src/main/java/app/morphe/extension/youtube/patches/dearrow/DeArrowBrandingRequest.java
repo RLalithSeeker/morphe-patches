@@ -89,10 +89,12 @@ public final class DeArrowBrandingRequest {
 
         /**
          * @return If the original title is needed to choose the title, as casual mode applies only
-         *         if the casual votes are for the current original title.
+         *         if the casual votes are for the current original title,
+         *         or if it's shown until the DeArrow icon is tapped.
          */
         public boolean needsOriginalTitle() {
-            return title != null && !casualTitles.isEmpty() && !casualTitles.contains("");
+            return title != null && !casualTitles.contains("")
+                    && (DeArrowTitleIcon.SHOW_ORIGINAL_FIRST || !casualTitles.isEmpty());
         }
 
         /**

@@ -45,7 +45,8 @@ import app.morphe.extension.youtube.settings.Settings;
  * <p>
  * Tapping the icon shows the original title and thumbnail of the video instead, with a faded icon,
  * and tapping it again shows the DeArrow title and thumbnail. If only the thumbnail is replaced,
- * then only the thumbnail is changed.
+ * then only the thumbnail is changed. The original title and thumbnail can also be shown first,
+ * and the DeArrow title and thumbnail after a tap.
  */
 public final class DeArrowTitleIcon {
 
@@ -60,6 +61,13 @@ public final class DeArrowTitleIcon {
      */
     private static final boolean FETCH_THUMBNAILS = SHOW_THUMBNAIL_ICON
             && DeArrowPatch.DeArrowThumbnailsAvailability.usingDeArrowThumbnailsAnywhere();
+
+    /**
+     * If videos show the original title and thumbnail until their DeArrow icon is tapped.
+     * Without the icon, the DeArrow title and thumbnail could not be shown.
+     */
+    static final boolean SHOW_ORIGINAL_FIRST = Settings.DEARROW_SHOW_ORIGINAL_FIRST.get()
+            && Settings.DEARROW_ICON.get() != DeArrowPatch.DeArrowIconOption.NONE;
 
     /**
      * Bullseye character that the icon is drawn over. The text of the title is not used to find the icon,
@@ -104,9 +112,10 @@ public final class DeArrowTitleIcon {
 
     /**
      * Videos whose DeArrow icon was tapped, which show the original title and thumbnail
-     * instead of the DeArrow title and the replaced thumbnail.
+     * instead of the DeArrow title and the replaced thumbnail,
+     * or the other way around with {@link #SHOW_ORIGINAL_FIRST}.
      */
-    private static final Set<String> originalBrandingVideoIds = Collections.newSetFromMap(
+    private static final Set<String> switchedVideoIds = Collections.newSetFromMap(
             Collections.synchronizedMap(Utils.createSizeRestrictedMap(1000)));
 
     /**
@@ -197,19 +206,19 @@ public final class DeArrowTitleIcon {
     /**
      * Can be called on any thread.
      *
-     * @return If the DeArrow icon of the video was tapped to show the original title and thumbnail.
+     * @return If the original title and thumbnail of the video are shown.
      */
     public static boolean isOriginalBrandingSelected(String videoId) {
-        return originalBrandingVideoIds.contains(videoId);
+        return switchedVideoIds.contains(videoId) != SHOW_ORIGINAL_FIRST;
     }
 
     /**
      * Can be called on any thread.
      *
-     * @return If the DeArrow icon of any video was tapped to show the original title and thumbnail.
+     * @return If the original title and thumbnail of any video can be shown.
      */
     public static boolean isAnyOriginalBrandingSelected() {
-        return !originalBrandingVideoIds.isEmpty();
+        return SHOW_ORIGINAL_FIRST || !switchedVideoIds.isEmpty();
     }
 
     /**
@@ -217,10 +226,10 @@ public final class DeArrowTitleIcon {
      * and the thumbnails are loaded again if the thumbnail of the video is replaced. Can be called on any thread.
      */
     public static void setOriginalBrandingSelected(String videoId, boolean selected) {
-        if (selected) {
-            originalBrandingVideoIds.add(videoId);
+        if (selected != SHOW_ORIGINAL_FIRST) {
+            switchedVideoIds.add(videoId);
         } else {
-            originalBrandingVideoIds.remove(videoId);
+            switchedVideoIds.remove(videoId);
         }
 
         if (DeArrowPatch.replacesThumbnailForCurrentNavigation(videoId)) {
@@ -396,7 +405,7 @@ public final class DeArrowTitleIcon {
      * Shows the icon over the placeholder character.
      *
      * @param text          Text returned by {@link #addIcon(String)}, with the spans of the title.
-     * @param showsOriginal If the DeArrow icon of the video was tapped to show the original title and thumbnail.
+     * @param showsOriginal If the original title and thumbnail of the video are shown.
      * @param tapSpan       Span that handles taps on the icon and the separator after it.
      */
     public static void setIconSpans(Spannable text, boolean showsOriginal, ClickableSpan tapSpan) {
