@@ -174,7 +174,8 @@ private val hideShortsComponentsResourcePatch = patch {
             SwitchPreference("morphe_hide_shorts_info_panel"),
             SwitchPreference("morphe_hide_shorts_full_video_link_label"),
             SwitchPreference("morphe_hide_shorts_video_title", titleKey = "morphe_hide_video_title_title"),
-            SwitchPreference("morphe_hide_shorts_sound_metadata_label")
+            SwitchPreference("morphe_hide_shorts_sound_metadata_label"),
+            SwitchPreference("morphe_hide_shorts_trending_label")
         )
 
         PreferenceScreen.SHORTS.addPreferences(

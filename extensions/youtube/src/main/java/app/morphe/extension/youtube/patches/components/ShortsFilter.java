@@ -430,6 +430,10 @@ public final class ShortsFilter extends Filter {
                         "yt_outline_experimental_audio_",
                         // The label of a trending sound has no bundled icon, only the page of the sound.
                         SOUND_PAGE_BROWSE_ID
+                ),
+                new ByteArrayFilterGroup(
+                        Settings.HIDE_SHORTS_TRENDING_LABEL,
+                        "yt_outline_experimental_trending_"
                 )
         );
 
