@@ -71,14 +71,18 @@ public final class ShortsVoiceControlPatch {
     private static final long RESTART_DELAY_MILLISECONDS = 300;
     private static final int MAX_FAILURES_IN_A_ROW = 5;
 
-    private static final String LANGUAGE = "en-US";
+    private static final String DEFAULT_LANGUAGE = "en-US";
     private static final int SAMPLE_RATE = 16000;
     private static final int PERMISSION_REQUEST_CODE = 0x4D57;
 
     private static WeakReference<Activity> activityRef = new WeakReference<>(null);
     private static boolean activityResumed;
     private static boolean permissionRequested;
-    private static boolean languageChecked;
+    /**
+     * The installed English speech language, or null if it is not known yet.
+     */
+    @Nullable
+    private static String language;
     private static boolean listeningToastShown;
     private static boolean swiping;
 
@@ -267,14 +271,17 @@ public final class ShortsVoiceControlPatch {
         }
 
         void start() throws IOException {
-            if (!languageChecked) {
-                languageChecked = true;
-                downloadLanguageIfNeeded();
+            if (language == null) {
+                findLanguage();
+            } else {
+                listen();
             }
+        }
 
+        private void listen() throws IOException {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             recognizer.setRecognitionListener(this);
-            recognizer.startListening(createIntent()
+            recognizer.startListening(createIntent(language)
                     .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
                     .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                     .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, SAMPLE_RATE)
@@ -284,28 +291,53 @@ public final class ShortsVoiceControlPatch {
             new Thread(() -> readMicrophone(pipe), "MorpheShortsVoice").start();
         }
 
-        private static Intent createIntent() {
+        private static Intent createIntent(String language) {
             return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE);
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
         }
 
-        private void downloadLanguageIfNeeded() {
-            Intent intent = createIntent();
+        /**
+         * Finds which English is installed and starts listening, or downloads one if there is none.
+         * After a download, listening starts the next time the Shorts player is opened.
+         */
+        private void findLanguage() {
+            Intent intent = createIntent(DEFAULT_LANGUAGE);
             recognizer.checkRecognitionSupport(intent, Utils::runOnMainThread, new RecognitionSupportCallback() {
                 @Override
                 public void onSupportResult(@NonNull RecognitionSupport support) {
-                    Logger.printDebug(() -> "Installed speech languages: " + support.getInstalledOnDeviceLanguages());
-                    if (closed || support.getInstalledOnDeviceLanguages().contains(LANGUAGE)) return;
-                    Utils.showToastLong(str("morphe_shorts_voice_control_download"));
-                    recognizer.triggerModelDownload(intent);
+                    List<String> installed = support.getInstalledOnDeviceLanguages();
+                    Logger.printDebug(() -> "Installed speech languages: " + installed);
+                    if (closed) return;
+
+                    String english = installed.contains(DEFAULT_LANGUAGE) ? DEFAULT_LANGUAGE : null;
+                    for (String tag : installed) {
+                        if (english == null && Locale.forLanguageTag(tag).getLanguage().equals("en")) english = tag;
+                    }
+                    if (english == null) {
+                        Utils.showToastLong(str("morphe_shorts_voice_control_download"));
+                        recognizer.triggerModelDownload(intent);
+                        return;
+                    }
+                    listenIn(english);
                 }
 
                 @Override
                 public void onError(int error) {
                     Logger.printDebug(() -> "Speech support error: " + error);
+                    if (!closed) listenIn(DEFAULT_LANGUAGE);
                 }
             });
+        }
+
+        private void listenIn(String newLanguage) {
+            language = newLanguage;
+            try {
+                listen();
+            } catch (IOException ex) {
+                Logger.printException(() -> "listen failure", ex);
+                stopSession();
+            }
         }
 
         @SuppressLint("MissingPermission")
