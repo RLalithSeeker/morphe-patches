@@ -8,6 +8,7 @@
 package app.morphe.extension.music.patches;
 
 import android.app.Activity;
+import android.media.session.MediaController;
 import android.media.session.PlaybackState;
 
 import androidx.annotation.Nullable;
@@ -39,9 +40,20 @@ public final class VoiceControlPatch {
                     if (next) {
                         MediaSessionPatch.skipToNext();
                     } else {
-                        MediaSessionPatch.skipToPrevious();
+                        goToPreviousSong();
                     }
                 });
+    }
+
+    /**
+     * The previous command only restarts the song if it already played for a few seconds,
+     * so go to its start first.
+     */
+    private static void goToPreviousSong() {
+        MediaController controller = MediaSessionPatch.getController();
+        if (controller == null) return;
+        controller.getTransportControls().seekTo(0);
+        MediaSessionPatch.skipToPrevious();
     }
 
     /**
