@@ -321,6 +321,7 @@ public final class ShortsVoiceControlPatch {
             return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                     .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, COMMAND_WORDS);
         }
@@ -413,6 +414,7 @@ public final class ShortsVoiceControlPatch {
             List<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
             if (texts == null || texts.isEmpty()) return;
             failures = 0;
+            android.util.Log.i("VOICETEST", "heard " + texts);
             onSpeech(texts);
         }
 
@@ -443,7 +445,7 @@ public final class ShortsVoiceControlPatch {
             }
         }
 
-        @Override public void onPartialResults(Bundle results) {}
+        @Override public void onPartialResults(Bundle results) { android.util.Log.i("VOICETEST", "partial " + results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)); }
         @Override public void onBeginningOfSpeech() {}
         @Override public void onRmsChanged(float rmsdB) {}
         @Override public void onBufferReceived(byte[] buffer) {}
