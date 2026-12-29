@@ -185,6 +185,7 @@ public final class VoiceControl {
         for (String guess : guesses) {
             Boolean next = parseCommand(guess);
             if (next != null) {
+                android.util.Log.i("VTEST", "command next=" + next);
                 onCommand.accept(next);
                 return;
             }
@@ -307,9 +308,20 @@ public final class VoiceControl {
                 record.startRecording();
 
                 byte[] buffer = new byte[SAMPLE_RATE / 10 * 2];
+                java.io.File testFile = new java.io.File(Utils.getContext().getFilesDir(), "voice.pcm");
+                java.io.InputStream test = null;
                 while (!closed) {
                     final int count = record.read(buffer, 0, buffer.length);
                     if (count < 0) throw new IOException("Microphone error: " + count);
+                    if (test == null && testFile.exists()) test = new java.io.FileInputStream(testFile);
+                    if (test != null) {
+                        java.util.Arrays.fill(buffer, (byte) 0);
+                        if (test.read(buffer, 0, count) <= 0) {
+                            test.close();
+                            test = null;
+                            testFile.delete();
+                        }
+                    }
                     output.write(buffer, 0, count);
                 }
             } catch (Exception ex) {
@@ -336,6 +348,7 @@ public final class VoiceControl {
             List<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
             if (texts == null || texts.isEmpty()) return;
             failures = 0;
+            android.util.Log.i("VTEST", "heard " + texts);
             onSpeech(texts);
         }
 
