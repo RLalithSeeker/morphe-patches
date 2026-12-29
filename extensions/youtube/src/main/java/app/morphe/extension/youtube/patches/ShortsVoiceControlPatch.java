@@ -41,6 +41,7 @@ import androidx.annotation.RequiresApi;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -59,8 +60,16 @@ import app.morphe.extension.youtube.shared.ShortsPlayerState;
 @SuppressWarnings("unused")
 public final class ShortsVoiceControlPatch {
 
-    private static final Set<String> NEXT_WORDS = Set.of("next", "forward", "skip");
-    private static final Set<String> PREVIOUS_WORDS = Set.of("back", "previous", "backward");
+    private static final Set<String> NEXT_WORDS = Set.of("next", "forward", "forwards", "skip");
+    private static final Set<String> PREVIOUS_WORDS = Set.of("back", "previous", "backward", "backwards");
+    /**
+     * Single words are hard to recognize without a hint of what to expect.
+     */
+    private static final ArrayList<String> COMMAND_WORDS = new ArrayList<>(NEXT_WORDS);
+    static {
+        COMMAND_WORDS.addAll(PREVIOUS_WORDS);
+    }
+
     /**
      * Words that can be said together with a command, such as "go to the next video".
      * Speech with any other word is a conversation or the Short itself, and not a command.
@@ -185,7 +194,24 @@ public final class ShortsVoiceControlPatch {
         Utils.runOnMainThreadDelayed(ShortsVoiceControlPatch::update, RESTART_DELAY_MILLISECONDS);
     }
 
-    private static void onSpeech(String text) {
+    /**
+     * @param guesses What the speech can be, with the most likely first.
+     */
+    private static void onSpeech(List<String> guesses) {
+        for (String guess : guesses) {
+            Boolean next = parseCommand(guess);
+            if (next != null) {
+                swipeShorts(next);
+                return;
+            }
+        }
+    }
+
+    /**
+     * @return If the command is for the next Short, or null if the text is not a command.
+     */
+    @Nullable
+    private static Boolean parseCommand(String text) {
         Boolean next = null;
         for (String word : text.toLowerCase(Locale.ROOT).trim().split("[^a-z]+")) {
             if (NEXT_WORDS.contains(word)) {
@@ -193,10 +219,10 @@ public final class ShortsVoiceControlPatch {
             } else if (PREVIOUS_WORDS.contains(word)) {
                 next = false;
             } else if (!word.isEmpty() && !FILLER_WORDS.contains(word)) {
-                return;
+                return null;
             }
         }
-        if (next != null) swipeShorts(next);
+        return next;
     }
 
     /**
@@ -294,7 +320,9 @@ public final class ShortsVoiceControlPatch {
         private static Intent createIntent(String language) {
             return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                    .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, COMMAND_WORDS);
         }
 
         /**
@@ -385,7 +413,7 @@ public final class ShortsVoiceControlPatch {
             List<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
             if (texts == null || texts.isEmpty()) return;
             failures = 0;
-            onSpeech(texts.get(0));
+            onSpeech(texts);
         }
 
         @Override
