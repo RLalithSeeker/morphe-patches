@@ -295,6 +295,8 @@ Pausing crossfade to watch a music video can leave some videos black. Pausing cr
     <!-- interaction.pausewhenmuted.pauseWhenMutedPatch -->
     <string name="morphe_music_pause_when_muted_title">Pause when muted</string>
     <string name="morphe_music_pause_when_muted_summary">Pauses playback when the system volume is muted and resumes it when the volume is raised</string>
+    <string name="morphe_music_voice_control_title">Voice control</string>
+    <string name="morphe_music_voice_control_summary">Say \"go next\" or \"go back\" to change the song. Uses the microphone while music plays and the app is open, and your speech stays on your phone</string>
 
     <!-- interaction.casting.castingPatch -->
     <string name="morphe_music_casting_title">Casting</string>

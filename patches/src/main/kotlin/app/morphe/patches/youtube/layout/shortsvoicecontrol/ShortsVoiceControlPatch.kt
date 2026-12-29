@@ -22,7 +22,7 @@ private const val EXTENSION_CLASS = "Lapp/morphe/extension/youtube/patches/Short
 @Suppress("unused")
 val shortsVoiceControlPatch = patch(
     name = "Shorts voice control",
-    description = "Adds an option to go to the next or previous Short by saying \"next\" or \"back\".",
+    description = "Adds an option to go to the next or previous Short by saying \"go next\" or \"go back\".",
 ) {
     dependsOn(
         sharedExtensionPatch,

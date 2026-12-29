@@ -645,4 +645,7 @@ The ID of the video you watch is sent to the Return YouTube Dislike API, and you
     <string name="morphe_discord_rpc_show_timestamps_title">Show timestamps</string>
     <string name="morphe_discord_rpc_state_template_title">Second line</string>
     <string name="morphe_discord_rpc_templates_category_title">Text</string>
+    <string name="morphe_voice_control_listening">Listening. Say \"go next\" or \"go back\"</string>
+    <string name="morphe_voice_control_download">Downloading speech recognition. Open the app again when it is done</string>
+    <string name="morphe_voice_control_unavailable">Voice control requires Android 13 or newer, with on-device speech recognition</string>
 </resources>

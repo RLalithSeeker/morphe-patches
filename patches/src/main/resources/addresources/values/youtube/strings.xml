@@ -2353,10 +2353,7 @@ To show the \'Audio Track\' menu, change \'Spoof video streams\' to any client e
 
     <!-- layout.shortsvoicecontrol.shortsVoiceControlPatch -->
     <string name="morphe_shorts_voice_control_title">Voice control</string>
-    <string name="morphe_shorts_voice_control_summary">Say \"next\" or \"back\" to change the Short. Uses the microphone while the Shorts player is open, and your speech stays on your phone</string>
-    <string name="morphe_shorts_voice_control_listening">Listening. Say \"next\" or \"back\"</string>
-    <string name="morphe_shorts_voice_control_download">Downloading speech recognition. Open Shorts again when it is done</string>
-    <string name="morphe_shorts_voice_control_unavailable">Voice control requires Android 13 or newer, with on-device speech recognition</string>
+    <string name="morphe_shorts_voice_control_summary">Say \"go next\" or \"go back\" to change the Short. Uses the microphone while the Shorts player is open, and your speech stays on your phone</string>
 
     <!-- layout.shortsincognito.enableShortsIncognitoScrollingPatch -->
     <string name="morphe_enable_shorts_incognito_scrolling_title">Enable scrolling in incognito</string>
