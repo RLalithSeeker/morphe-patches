@@ -92,6 +92,10 @@ public final class ShortsVoiceControlPatch {
      */
     @Nullable
     private static String language;
+    /**
+     * Some speech languages cannot use hints, and then are reported as not installed.
+     */
+    private static boolean hintsSupported = true;
     private static boolean listeningToastShown;
     private static boolean swiping;
 
@@ -307,7 +311,12 @@ public final class ShortsVoiceControlPatch {
         private void listen() throws IOException {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             recognizer.setRecognitionListener(this);
-            recognizer.startListening(createIntent(language)
+            Intent intent = createIntent(language)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+            if (hintsSupported) {
+                intent.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, COMMAND_WORDS);
+            }
+            recognizer.startListening(intent
                     .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
                     .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                     .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, SAMPLE_RATE)
@@ -320,9 +329,7 @@ public final class ShortsVoiceControlPatch {
         private static Intent createIntent(String language) {
             return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
-                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                    .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, COMMAND_WORDS);
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language);
         }
 
         /**
@@ -430,6 +437,12 @@ public final class ShortsVoiceControlPatch {
         @Override
         public void onError(int error) {
             Logger.printDebug(() -> "Speech error: " + error);
+            if (hintsSupported && (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+                    || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)) {
+                hintsSupported = false;
+                restart(this, false);
+                return;
+            }
             restart(this, error != SpeechRecognizer.ERROR_NO_MATCH
                     && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
         }
