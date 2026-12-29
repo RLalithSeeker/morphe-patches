@@ -59,6 +59,7 @@ import app.morphe.extension.shared.patches.RenderNextElementsPatch;
 import app.morphe.extension.shared.ui.WindowListeners;
 import app.morphe.extension.youtube.patches.CommandRouterPatch;
 import app.morphe.extension.youtube.patches.LayoutReloadObserverPatch;
+import app.morphe.extension.youtube.patches.ShortsVoiceControlPatch;
 import app.morphe.extension.youtube.patches.utils.FeedVideoCardsPatch;
 import app.morphe.extension.youtube.patches.utils.ProtoNode;
 import app.morphe.extension.youtube.settings.Settings;
@@ -1034,7 +1035,7 @@ public final class ShortsFilter extends Filter {
      * @return If a touch or a mouse wheel can scroll the Shorts pager vertically.
      */
     public static boolean allowVerticalSwiping(boolean originalValue) {
-        return originalValue && !Settings.DISABLE_SHORTS_VERTICAL_SWIPING.get();
+        return originalValue && (!Settings.DISABLE_SHORTS_VERTICAL_SWIPING.get() || ShortsVoiceControlPatch.isSwiping());
     }
 
     public static boolean disablePullToRefresh() {

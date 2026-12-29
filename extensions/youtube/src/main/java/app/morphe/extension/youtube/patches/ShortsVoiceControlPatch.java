@@ -23,14 +23,16 @@ import android.media.audiofx.AcousticEchoCanceler;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 import android.speech.RecognitionListener;
 import android.speech.RecognitionSupport;
 import android.speech.RecognitionSupportCallback;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.accessibility.AccessibilityNodeInfo;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -59,12 +61,13 @@ public final class ShortsVoiceControlPatch {
 
     private static final Set<String> NEXT_WORDS = Set.of("next", "forward", "skip");
     private static final Set<String> PREVIOUS_WORDS = Set.of("back", "previous", "backward");
-
     /**
-     * Longer speech is a conversation or the Short itself, and not a command.
+     * Words that can be said together with a command, such as "go to the next video".
+     * Speech with any other word is a conversation or the Short itself, and not a command.
      */
-    private static final int MAX_COMMAND_WORDS = 3;
-    private static final long MIN_MILLISECONDS_BETWEEN_COMMANDS = 900;
+    private static final Set<String> FILLER_WORDS = Set.of(
+            "go", "to", "the", "this", "one", "video", "short", "please");
+
     private static final long RESTART_DELAY_MILLISECONDS = 300;
     private static final int MAX_FAILURES_IN_A_ROW = 5;
 
@@ -77,16 +80,11 @@ public final class ShortsVoiceControlPatch {
     private static boolean permissionRequested;
     private static boolean languageChecked;
     private static boolean listeningToastShown;
+    private static boolean swiping;
 
     @Nullable
     private static Session session;
     private static int failures;
-
-    /**
-     * Commands of the current speech that were already done. Partial results repeat the earlier words.
-     */
-    private static int handledCommands;
-    private static long lastCommandTime;
 
     private ShortsVoiceControlPatch() {
     }
@@ -161,7 +159,6 @@ public final class ShortsVoiceControlPatch {
                 return;
             }
 
-            handledCommands = 0;
             Session newSession = new Session(activity.getApplicationContext());
             session = newSession;
             newSession.start();
@@ -184,43 +181,63 @@ public final class ShortsVoiceControlPatch {
         Utils.runOnMainThreadDelayed(ShortsVoiceControlPatch::update, RESTART_DELAY_MILLISECONDS);
     }
 
-    /**
-     * @param isFinal If the recognizer is done with this speech, and the next result is new speech.
-     */
-    private static void onSpeech(String text, boolean isFinal) {
-        String[] words = text.toLowerCase(Locale.ROOT).trim().split("[^a-z]+");
-
-        int commands = 0;
-        boolean next = true;
-        for (String word : words) {
-            final boolean isNext = NEXT_WORDS.contains(word);
-            if (isNext || PREVIOUS_WORDS.contains(word)) {
-                commands++;
-                next = isNext;
+    private static void onSpeech(String text) {
+        Boolean next = null;
+        for (String word : text.toLowerCase(Locale.ROOT).trim().split("[^a-z]+")) {
+            if (NEXT_WORDS.contains(word)) {
+                next = true;
+            } else if (PREVIOUS_WORDS.contains(word)) {
+                next = false;
+            } else if (!word.isEmpty() && !FILLER_WORDS.contains(word)) {
+                return;
             }
         }
-
-        if (commands > handledCommands && words.length <= MAX_COMMAND_WORDS) {
-            handledCommands = commands;
-            final long now = System.currentTimeMillis();
-            if (now - lastCommandTime >= MIN_MILLISECONDS_BETWEEN_COMMANDS) {
-                lastCommandTime = now;
-                final boolean goToNext = next;
-                final boolean done = scrollShorts(goToNext);
-                Logger.printDebug(() -> "Voice command next: " + goToNext + " done: " + done);
-            }
-        }
-        if (isFinal) handledCommands = 0;
+        if (next != null) swipeShorts(next);
     }
 
-    private static boolean scrollShorts(boolean next) {
+    /**
+     * Swipes the Shorts pager. The pager has no public way to go to another page,
+     * and does not support the scroll actions of accessibility services.
+     */
+    private static void swipeShorts(boolean next) {
         Activity activity = activityRef.get();
-        if (activity == null) return false;
+        if (activity == null) return;
         View pager = findShortsPager(activity.getWindow().getDecorView());
-        // The accessibility scroll moves the pager by one page, and works if vertical swiping is disabled.
-        return pager != null && pager.performAccessibilityAction(next
-                ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null);
+        if (pager == null) {
+            Logger.printDebug(() -> "Shorts pager not found");
+            return;
+        }
+        Logger.printDebug(() -> "Voice command next: " + next);
+
+        final int steps = 8;
+        final long stepMilliseconds = 8;
+        final float x = pager.getWidth() / 2f;
+        final float startY = pager.getHeight() / 2f;
+        final float distance = pager.getHeight() / 5f * (next ? -1 : 1);
+        final long downTime = SystemClock.uptimeMillis() - steps * stepMilliseconds;
+
+        swiping = true;
+        try {
+            for (int step = 0; step <= steps + 1; step++) {
+                final int action = step == 0 ? MotionEvent.ACTION_DOWN
+                        : step > steps ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+                final int moved = Math.min(step, steps);
+                MotionEvent event = MotionEvent.obtain(downTime, downTime + moved * stepMilliseconds,
+                        action, x, startY + distance * moved / steps, 0);
+                event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                pager.dispatchTouchEvent(event);
+                event.recycle();
+            }
+        } finally {
+            swiping = false;
+        }
+    }
+
+    /**
+     * @return If a voice command is swiping the Shorts pager now.
+     */
+    public static boolean isSwiping() {
+        return swiping;
     }
 
     @Nullable
@@ -258,7 +275,6 @@ public final class ShortsVoiceControlPatch {
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             recognizer.setRecognitionListener(this);
             recognizer.startListening(createIntent()
-                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                     .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
                     .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                     .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, SAMPLE_RATE)
@@ -331,27 +347,18 @@ public final class ShortsVoiceControlPatch {
             recognizer.destroy();
         }
 
-        private void onResult(@Nullable Bundle results, boolean isFinal) {
-            if (closed || results == null) return;
-            List<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-            if (texts == null || texts.isEmpty() || texts.get(0).trim().isEmpty()) return;
-            failures = 0;
-            onSpeech(texts.get(0), isFinal);
-        }
-
-        @Override
-        public void onPartialResults(Bundle results) {
-            onResult(results, false);
-        }
-
         @Override
         public void onSegmentResults(@NonNull Bundle results) {
-            onResult(results, true);
+            if (closed) return;
+            List<String> texts = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+            if (texts == null || texts.isEmpty()) return;
+            failures = 0;
+            onSpeech(texts.get(0));
         }
 
         @Override
         public void onResults(Bundle results) {
-            onResult(results, true);
+            onSegmentResults(results);
             restart(this, false);
         }
 
@@ -376,6 +383,7 @@ public final class ShortsVoiceControlPatch {
             }
         }
 
+        @Override public void onPartialResults(Bundle results) {}
         @Override public void onBeginningOfSpeech() {}
         @Override public void onRmsChanged(float rmsdB) {}
         @Override public void onBufferReceived(byte[] buffer) {}
